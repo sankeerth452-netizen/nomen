@@ -716,3 +716,12 @@ Tested as a new Sportsgirl editor (`sg-ella`, local only) naming 12 random piece
 | A Shopping bullet said the buttons ran "from top to hem" (the buyer only said "button front") | The page and product-data instructions say to describe each detail as given, without adding where it runs or how many (`content-v4`, `sheet-v4`) |
 | The labels under "Camel High-Rise Pleated Wide Leg Pants" called Camel and Pants "detail" | Shade names (camel, champagne) are colours; the brand's word for the type (Pants for trousers) is the product. Denim stays a material |
 | A knit or crochet with no fibre went to Google as material "Knit" | Left empty for the buyer to give the fibre ("wool knit" still sends Wool) |
+
+Naming test after these fixes (29 Nov, run `v10`, Opus everywhere, judge Sonnet, as live but without product pages,
+product data or live Google figures): **48 of 49 pass (98%)**. On the 46 pieces shared with the last full Opus run
+(`v5`, 13 Nov), 42 -> 45, and nothing that passed before failed: two pieces that used to stop with a question are now
+named (`dresses-085558`, `jewellery-085510`) and one name lost a wrong extra colour (`tops-085931`, "Pink Red" -> "Pink").
+The three children's pieces name who they're for. The one miss is the same as before: `bags-085352` asks whether the
+"nylon" bag is nylon or the listed 100% polyester (a real clash in the source page). Cost US$1.99; median time per name
+26 s (21 s on 13 Nov, with the same writing length, so likely Claude's speed on the day). The scoring files changed for
+the product-data test since this test was last run and were re-approved by the user before this run.
