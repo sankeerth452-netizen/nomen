@@ -3,7 +3,7 @@ import {
   CLASS_ORDER, PLURAL_NATURAL, categoryForType, classify, keepsPartScope, partScoped, singular, wordStem,
 } from "../vocab/fashion";
 import type { ProductFacts } from "../providers/types";
-import { attributeTerms, typeContext, type RawCandidate } from "./retrieve";
+import { attributeTerms, descriptionTerms, typeContext, type RawCandidate } from "./retrieve";
 import { alsoCalled } from "../category/rules";
 import { inversions as learnedInversions, type OrderModel } from "./orderModel";
 
@@ -49,7 +49,8 @@ export function scoreCandidate(c: RawCandidate, facts: ProductFacts, rules: Bran
   const attrTokens = [...new Set(attributeTerms(facts).map(wordStem))];
   // The piece's own audience ("girls") supports a keyword that names it ("girls maxi dress").
   const audienceTokens = (facts.audience ?? "").toLowerCase().match(/[a-z]+/g)?.filter((t) => !["women", "womens", "ladies", "s"].includes(t)).map(wordStem) ?? [];
-  const factSet = new Set([...attrTokens, wordStem(typeTok), ...audienceTokens, ...(otherHit ?? []).map(wordStem)]);
+  // The buyer's own words ("skivvy") support a keyword that uses them, like any detail.
+  const factSet = new Set([...attrTokens, wordStem(typeTok), ...audienceTokens, ...(otherHit ?? []).map(wordStem), ...descriptionTerms(facts).map(wordStem)]);
   const content = kt.filter((t) => !STOP_WORDS.has(t));
   const supported = content.filter((t) => factSet.has(wordStem(t)));
   const unsupportedAttrs = content.filter((t) => !factSet.has(wordStem(t)) && ATTRIBUTE_VOCAB.has(singular(t)));
@@ -104,10 +105,18 @@ export function scoreCandidate(c: RawCandidate, facts: ProductFacts, rules: Bran
 }
 
 export function rankCandidates(cands: RawCandidate[], facts: ProductFacts, rules?: BrandRules, w?: Weights, keep = 30): ScoredKeyword[] {
-  return cands
+  const ranked = cands
     .map((c) => scoreCandidate(c, facts, rules, w))
         // Hard exclusions: no product noun, or a colour/material/audience/etc. the buyer never supplied.
     .filter((s): s is ScoredKeyword => s !== null && s.breakdown.typeAndIntent > 0 && !s.flags.some((f) => f.startsWith("unsupported_attribute")))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, keep);
+    .sort((a, b) => b.score - a.score);
+  const kept = ranked.slice(0, keep);
+  // The buyer's own word ("skivvy") always gets its best keyword in front of the namer, even when it matches none of
+  // the other details and so ranks lower ("skivvy top", 500 a month, ranked 31st in the 29 Nov 2026 test).
+  for (const term of descriptionTerms(facts).map(wordStem)) {
+    if (kept.some((k) => toks(k.normalizedKeyword).some((t) => wordStem(t) === term))) continue;
+    const best = ranked.find((k) => k.volumeAvailable && toks(k.normalizedKeyword).some((t) => wordStem(t) === term));
+    if (best) kept.push(best);
+  }
+  return kept;
 }

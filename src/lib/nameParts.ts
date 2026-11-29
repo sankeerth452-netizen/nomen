@@ -1,5 +1,6 @@
 // The name split into its parts for the result screen ("Black" colour, "Mesh Sleeve" detail, "Dress" product).
-import { AUDIENCE_TERMS, STOP_WORDS, classify, isGarmentPart, wordStem } from "./vocab/fashion";
+import { AUDIENCE_TERMS, STOP_WORDS, categoryForType, classify, isGarmentPart, wordStem } from "./vocab/fashion";
+import { isShadeWord } from "./sheet/catalog";
 
 const PATTERN_WORDS = new Set(["check", "checked", "checks", "gingham", "plaid", "tartan", "stripe", "striped", "stripes", "floral", "print", "printed", "spot", "spotted", "polka", "dot", "leopard", "animal", "paisley", "abstract", "geometric", "houndstooth", "camo", "ditsy"]);
 // The retail word for one the buyer typed ("Square Neck" in the name, "square neckline" in the facts).
@@ -30,9 +31,14 @@ export function anatomy(title: string, units: string[], productType: string) {
     // "Light Pink" is a colour even though "light" isn't; "Girls'" says who it's for.
     const kind = len > 1 && isGarmentPart(piece[len - 1]) ? "detail"
       : AUDIENCE_TERMS.includes(piece[0].replace(/'s?$/, "")) ? "audience"
-      : piece.map((w) => classify(w)).find((c) => c === "colour") ?? (len === 1 && PATTERN_WORDS.has(piece[0]) ? "pattern" : null) ?? classify(piece[0]) ?? "detail";
+      : piece.map((w) => classify(w)).find((c) => c === "colour")
+        ?? (piece.some((w) => !classify(w) && isShadeWord(w)) ? "colour" : null) // "Camel", "Champagne" (but "Denim" stays a material)
+        ?? (len === 1 && PATTERN_WORDS.has(piece[0]) ? "pattern" : null) ?? classify(piece[0]) ?? "detail";
     parts.push({ text: words.slice(i, i + len).join(" "), kind });
     i += len;
   }
+  // The brand's word for the type ("Pants" for trousers) ends the name: it's still the product.
+  const last = parts.at(-1);
+  if (last && !parts.some((p) => p.kind === "product") && categoryForType(bare(last.text.split(/\s+/).at(-1) ?? ""))) last.kind = "product";
   return parts;
 }

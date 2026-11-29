@@ -74,9 +74,13 @@ export function groundFacts(facts: ProductFacts, input: GenerationInput): { fact
   if (facts.audience && !g.audience) dropped.push(facts.audience);
   g.product_type = input.productType.toLowerCase(); // the buyer's chosen product type is authoritative
   const scoped = scopeToParts(g, inputSegments(input));
-  scoped.conflicts = [...new Set([...facts.conflicts, ...detectConflicts(scoped)])];
+  scoped.conflicts = [...new Set([...facts.conflicts.map(buyerWording), ...detectConflicts(scoped)])];
   return { facts: scoped, dropped };
 }
+
+/** The question is for the buyer: their description is "your description", never "the request" (the model's word for it). */
+export const buyerWording = (q: string) => q
+  .replace(/\b(?:the|your|this) (?:buyer'?s )?(?:request|input)\b/gi, (m) => (m[0] === m[0].toUpperCase() ? "Your description" : "your description"));
 
 /** The buyer's input as separate pieces of text: a field's value never runs on into the next field's words. */
 function inputSegments(input: GenerationInput): string[] {

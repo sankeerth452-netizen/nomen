@@ -1,7 +1,8 @@
 import { alsoCalled, typeContext } from "../category/rules";
 export { typeContext };
 import { db } from "../db";
-import { singular } from "../vocab/fashion";
+import { ATTRIBUTE_VOCAB_TOKENS, COMMERCIAL_NOISE, FILLER_WORDS, STOP_WORDS, singular } from "../vocab/fashion";
+import { isShadeWord } from "../sheet/catalog";
 import type { ProductFacts } from "../providers/types";
 
 export type RawCandidate = {
@@ -22,6 +23,23 @@ export function attributeTerms(f: ProductFacts): string[] {
   return [...new Set(all.flatMap(tokens))];
 }
 
+
+// Words in a description that say nothing about the piece itself.
+const GENERIC = new Set(["front", "back", "side", "piece", "style", "look", "item", "product", "detail", "details", "feature", "colour", "color", "fabric", "size", "made", "wear", "worn", "women", "womens", "ladies", "lady", "one", "this", "that", "very", "really", "super", "classic", "also", "comes", "come", "available", "has", "have", "features", "featuring", "can", "will", "like", "just", "more", "its", "it's"]);
+
+/**
+ * The buyer's own words that no detail field holds and the vocabulary doesn't know ("skivvy", "ringer"). They're
+ * looked up as well, so a keyword in the buyer's own words isn't missed: "skivvy top" (500 searches a month) was, in a
+ * Sportsgirl-user test on 29 Nov 2026. Known detail words (a colour, a length) are left out on purpose: a description's
+ * "also comes in navy" mustn't make "navy top" count as this piece.
+ */
+export function descriptionTerms(f: ProductFacts): string[] {
+  const have = new Set([...attributeTerms(f), ...tokens(f.product_type ?? "")].map(singular));
+  return [...new Set(f.buyer_terms.flatMap(tokens))]
+    .filter((t) => t.length >= 3 && !/\d/.test(t) && !STOP_WORDS.has(t) && !FILLER_WORDS.has(t) && !GENERIC.has(t) && !COMMERCIAL_NOISE.includes(t)
+      && !ATTRIBUTE_VOCAB_TOKENS.has(singular(t)) && !isShadeWord(t) && !have.has(singular(t)))
+    .slice(0, 4);
+}
 
 /**
  * Deterministic phrase variants built from facts, e.g. "black midi dress", "black dress", "midi dress", and the same
@@ -108,6 +126,16 @@ export async function retrieveCandidates(datasetId: string, facts: ProductFacts,
         `SELECT ${cols} FROM "Keyword" WHERE "datasetId" = $1 AND ${tsv} @@ to_tsquery('english', $2)
          ORDER BY "searchVolume" DESC NULLS LAST LIMIT 25`,
         datasetId, `${type} & ${a}`,
+      ).then((r) => add(r, "fts_single")),
+    );
+  }
+  // 3b. type AND each of the buyer's own words the fields don't hold ("skivvy top")
+  for (const d of descriptionTerms(facts).map(lex).filter(Boolean)) {
+    jobs.push(
+      db.$queryRawUnsafe<Omit<RawCandidate, "source">[]>(
+        `SELECT ${cols} FROM "Keyword" WHERE "datasetId" = $1 AND ${tsv} @@ to_tsquery('english', $2)
+         ORDER BY "searchVolume" DESC NULLS LAST LIMIT 15`,
+        datasetId, `${type} & ${d}`,
       ).then((r) => add(r, "fts_single")),
     );
   }

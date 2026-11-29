@@ -3,6 +3,7 @@ import type { PhotoDetails } from "../pipeline/types";
 import { attributeNotes, cleanAttributes, type VisualAttribute } from "../category/rules";
 import type { PhotoInfo } from "../images/info";
 import { baseHue, plainColours } from "../sheet/catalog";
+import { alreadyGiven, clashesWithOwnWords, ownColourWords, plainUnsure } from "../ownWords";
 
 /** queued -> reading -> review (or not_product / read_failed); review -> to_name -> naming -> named / needs_input / failed */
 export type ItemStatus = "queued" | "reading" | "review" | "not_product" | "read_failed" | "to_name" | "naming" | "named" | "needs_input" | "failed";
@@ -40,18 +41,25 @@ export function detailsFromPhoto(d: PhotoDetails): ItemDetails {
   const notes = attributeNotes(attributes);
   if (notes) fields.extra = notes;
   const partly = attributes.filter((a) => a.seen === "partly").map((a) => a.name.toLowerCase());
-  const unsure = [...new Set([...d.unsure.map((u) => u.trim().toLowerCase()).filter(Boolean), ...partly])].slice(0, 4);
+  const unsure = plainUnsure([...d.unsure, ...partly]).slice(0, 4);
   return { fields, fromPhoto: Object.keys(fields) as Field[], unsure, ...(attributes.length ? { attributes } : {}) };
 }
 
 /** A product-file piece: the brand's file says what it says, and the photo only fills what the file left blank. */
 export function mergePhotoDetails(file: ItemDetails, photo: ItemDetails): ItemDetails {
-  const fields: Fields = { ...photo.fields, ...file.fields };
+  // A colour or length the file's own description names is the file's, even with that field left empty: the photo
+  // doesn't fill it with a different one ("maxi" written, "midi" read).
+  const own = file.fields.freeText ?? "";
+  const seen: Fields = { ...photo.fields };
+  for (const k of ["colour", "length"] as const) if (!file.fields[k]?.trim() && seen[k] && clashesWithOwnWords(k, seen[k]!, own)) delete seen[k];
+  const fields: Fields = { ...seen, ...file.fields };
   // The photo's clearly visible details add to the file's own notes rather than being lost behind them.
   if (file.fields.extra?.trim() && photo.fields.extra?.trim()) fields.extra = file.fields.extra.includes(photo.fields.extra.trim()) ? file.fields.extra : `${file.fields.extra.trim()} ${photo.fields.extra.trim()}`.slice(0, 2000);
-  const fromPhoto = photo.fromPhoto.filter((k) => !file.fields[k]?.trim());
+  const fromPhoto = photo.fromPhoto.filter((k) => !file.fields[k]?.trim() && !!seen[k]?.trim());
   const contradictions = photoContradictions(file.fields, photo.fields);
-  return { fields, fromPhoto, unsure: photo.unsure.filter((u) => !Object.keys(file.fields).some((k) => u.includes(k.toLowerCase()))), ...(photo.attributes ? { attributes: photo.attributes } : {}), ...(contradictions.length ? { contradictions } : {}) };
+  // "We couldn't tell the fabric" only nags when the file already gave the fabric.
+  const unsure = plainUnsure(photo.unsure).filter((u) => !alreadyGiven(u, file.fields, own));
+  return { fields, fromPhoto, unsure, ...(photo.attributes ? { attributes: photo.attributes } : {}), ...(contradictions.length ? { contradictions } : {}) };
 }
 
 /**
@@ -65,6 +73,11 @@ export function photoContradictions(file: Fields, photo: Fields): string[] {
   if (fc && pc) {
     const a = plainColours(fc).map(baseHue), b = plainColours(pc).map(baseHue);
     if (a.length && b.length && !a.some((x) => b.includes(x))) out.push(`The photo looks ${pc.toLowerCase()}, but the file says ${fc}.`);
+  } else if (pc && file.freeText && clashesWithOwnWords("colour", pc, file.freeText)) {
+    // No colour field, but the description names one: still worth a look when the photo is another colour altogether.
+    const said = ownColourWords(file.freeText);
+    const a = said.flatMap((w) => plainColours(w)).map(baseHue), b = plainColours(pc).map(baseHue);
+    if (a.length && b.length && !a.some((x) => b.includes(x))) out.push(`The photo looks ${pc.toLowerCase()}, but the description says ${said.join(" and ")}.`);
   }
   const fl = file.length?.trim().toLowerCase(), pl = photo.length?.trim().toLowerCase();
   if (fl && pl && ["mini", "midi", "maxi"].includes(fl) && ["mini", "midi", "maxi"].includes(pl) && fl !== pl) out.push(`The photo looks ${pl}, but the file says ${fl}.`);

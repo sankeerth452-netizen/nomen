@@ -279,6 +279,8 @@ details[open].more summary::before, details[open].why summary::before { content:
 .feedback input { color: var(--paper); border-bottom-color: #6b625b; }
 .feedback input:focus { border-bottom-color: var(--paper); }
 .feedback label { color: #b9aea2; }
+.next-piece { margin-top: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.next-piece .muted { font-size: 14px; }
 .feedback .edit { grid-column: 1 / -1; display: grid; grid-template-columns: 2fr 1.4fr auto; gap: 0 22px; align-items: end; }
 @media (max-width: 760px) { .feedback, .feedback .edit { grid-template-columns: 1fr; } }
 

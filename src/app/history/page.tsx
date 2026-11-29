@@ -30,9 +30,13 @@ export default async function History({ searchParams }: { searchParams: Promise<
   const page = Math.max(1, Number((await searchParams).page) || 1);
   const where = user.role === "owner" ? ownerScope(user) : seesWholeBrand(user) ? { brandId: user.brandId! } : { userId: user.id };
   await failStaleGenerations(where);
-  const [rows, total] = await Promise.all([
-    db.generation.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE, take: PAGE, include: { user: { select: { displayName: true } }, feedback: { orderBy: { createdAt: "desc" }, take: 1 }, photo: { select: { generationId: true, focus: true } } } }),
-    db.generation.count({ where }),
+  // A run that stopped to ask for a detail isn't a named piece: the question was answered on Create or in the range,
+  // and the piece named again. Listing them showed "Untitled Dress" cards and counted them as named (29 Nov 2026).
+  const shown = { ...where, status: { not: "needs_input" } };
+  const [rows, total, named] = await Promise.all([
+    db.generation.findMany({ where: shown, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE, take: PAGE, include: { user: { select: { displayName: true } }, feedback: { orderBy: { createdAt: "desc" }, take: 1 }, photo: { select: { generationId: true, focus: true } } } }),
+    db.generation.count({ where: shown }),
+    db.generation.count({ where: { ...where, status: "completed" } }),
   ]);
   const rec = (r: unknown) => (r as { recommendation?: { recommended_title?: string } } | null)?.recommendation?.recommended_title ?? null;
   const showWho = user.role !== "buyer";
@@ -44,7 +48,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
           <div>
             <span className="eyebrow">The archive</span>
             <h1>Every name, <em>kept</em>.</h1>
-            <p>{total ? `${total.toLocaleString()} ${total === 1 ? "piece" : "pieces"} named so far. Open one to see its evidence, or to say whether it made the page.` : "Names you create are kept here with their evidence."}</p>
+            <p>{named ? `${named.toLocaleString()} ${named === 1 ? "piece" : "pieces"} named so far. Open one to see its evidence, or to say whether it made the page.` : "Names you create are kept here with their evidence."}</p>
           </div>
           <Link className="btn" href="/">Name a new piece</Link>
         </div>

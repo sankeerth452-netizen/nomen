@@ -39,7 +39,12 @@ export const COPY = {
     notProduct: "We couldn't see a fashion piece in this photo. Try another one, or describe it yourself.",
     filled: "We filled in what we could see. Check it, change anything that's wrong, then create the name.",
     nothingNew: "Your photo matches what you've already written.",
-    unsure: (things: string[]) => `We couldn't tell the ${things.join(" or the ")} from the photo. Add it if you know it.`,
+    unsure: (things: string[]) => {
+      const the = things.map((t) => `the ${t}`);
+      const list = the.length > 1 ? `${the.slice(0, -1).join(", ")} or ${the.at(-1)}` : the[0] ?? "";
+      return `We couldn't tell ${list} from the photo. Add ${things.length > 1 ? "them" : "it"} if you know.`;
+    },
+    newPiece: "Starting a new piece. The last one is saved in History.",
     mismatch: (seen: string, typed: string) => `Your photo looks ${seen}, but you wrote ${typed}. Which is right?`,
     typeMismatch: (seen: string, chosen: string) => `Your photo looks like a ${seen}, but you chose ${chosen}. Which is right?`,
     fromPhoto: "From your photo",

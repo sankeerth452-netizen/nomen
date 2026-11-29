@@ -129,6 +129,8 @@ const COLOUR_FAMILY: Record<string, string> = {
 
 /** A colour word's plain colour; plurals count ("blues", "greens"). */
 const family = (w: string): string | undefined => COLOUR_FAMILY[w] ?? (w.length > 4 && w.endsWith("s") ? COLOUR_FAMILY[w.slice(0, -1)] : undefined);
+/** Whether one word is a shade name ("camel", "champagne", "burgundy"). */
+export const isShadeWord = (w: string) => !!family(w.toLowerCase());
 
 /** The plain colour of one stated colour ("light dusty pink" -> Pink), or null when no word in it is a known shade. */
 export function plainColour(colour: string): string | null {
@@ -200,7 +202,9 @@ export function googlePattern(patterns: string[]): string | null {
 }
 
 const FIBRES = ["polyurethane", "cotton", "linen", "silk", "satin", "wool", "cashmere", "viscose", "polyester", "nylon", "elastane", "spandex", "rayon", "modal", "lyocell", "tencel", "leather", "suede", "denim", "chiffon", "lace", "mesh", "velvet", "tulle", "organza", "jersey", "crepe", "acrylic", "bamboo", "hemp", "cupro", "acetate", "corduroy", "tweed", "fleece", "knit", "crochet", "sequin", "straw", "canvas", "rattan", "raffia", "metal", "sterling silver", "stainless steel", "gold plated", "silver plated", "pearl"];
-const NOT_MATERIAL = /^(woven|textured|ribbed|quilted|padded|pleated|structured|soft|lightweight|plated|finish)$/;
+// A finish, weave or knit on its own isn't a material Google can use ("Knit", "Crochet"): it waits for the fibre.
+const NOT_MATERIAL = /^((chunky|cable|rib|ribbed|fine) )?(woven|textured|ribbed|quilted|padded|pleated|structured|soft|lightweight|plated|finish|knit|knitted|crochet|crocheted)$/;
+const KNIT_ONLY = new Set(["knit", "crochet"]);
 const CONSTRUCTIONS = new Set(["denim", "knit", "crochet", "lace", "mesh", "jersey", "chiffon", "velvet", "satin", "crepe", "tweed", "corduroy", "fleece", "canvas", "sequin", "tulle", "organza"]);
 /** Google's material value from the stated material only ("55% linen 45% viscose" -> Linen/Viscose). Never guessed. */
 export function googleMaterial(materials: string[]): string | null {
@@ -215,6 +219,8 @@ export function googleMaterial(materials: string[]): string | null {
   let found = FIBRES.filter((f) => new RegExp(`\\b${f}\\b`).test(text)).sort((a, b) => share(b) - share(a) || text.indexOf(a) - text.indexOf(b));
   // "Cotton denim", "wool knit": the fibre is the material; the weave or knit only counts when no fibre is named.
   if (found.some((f) => !CONSTRUCTIONS.has(f))) found = found.filter((f) => !CONSTRUCTIONS.has(f));
+  // A knit or crochet with no fibre named: Google is left to ask for the fibre rather than told "Knit".
+  found = found.filter((f) => !KNIT_ONLY.has(f));
   // A material we don't know is still sent as stated ("raffia"), but a finish or weave on its own isn't a material.
   const stated = materials[0].replace(/\d+\s*%/g, "").trim().toLowerCase();
   const out = (found.length ? found : NOT_MATERIAL.test(stated) ? [] : [stated]).filter(Boolean).slice(0, 3).map(title);

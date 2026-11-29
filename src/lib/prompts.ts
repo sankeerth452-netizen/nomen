@@ -2,10 +2,10 @@ import { photoKindGuide } from "./category/rules";
 
 // Prompts are versioned in code. Bump the version when the text changes; it's stored on every generation.
 export const EXTRACTION_PROMPT_VERSION = "extract-v4";
-export const CONTENT_PROMPT_VERSION = "content-v3";
-export const SHEET_PROMPT_VERSION = "sheet-v3";
+export const CONTENT_PROMPT_VERSION = "content-v4";
+export const SHEET_PROMPT_VERSION = "sheet-v4";
 export const PHOTO_PROMPT_VERSION = "photo-v5";
-export const RECOMMEND_PROMPT_VERSION = "recommend-v9";
+export const RECOMMEND_PROMPT_VERSION = "recommend-v10";
 export const STYLE_PROMPT_VERSION = "style-v1";
 
 export const EXTRACTION_SYSTEM = `You extract structured product facts for a fashion retailer's product-title tool.
@@ -39,7 +39,7 @@ Non-negotiable rules:
 9. Write the name a fashion retailer would put on its product page: usually 3 to 6 words and rarely over 45 characters. Use the colour when there is one, the one to three details a shopper would choose this piece by (its defining material, pattern, shape, length or feature) and end on the product noun. The product description covers everything else, so leave out fit words (relaxed fit), fabric percentages and second fibres (name only the main fabric), mood or occasion words (everyday, minimalist, summer), and pockets, buttons or closures unless they define the piece. Never say one idea twice. Avoid "With ... And ..." tails. Join two colours with "&" ("Navy & White"). Use the natural retail form of the buyer's word ("ruching" -> "Ruched", "crew neckline" -> "Crew Neck"). When the facts say the piece is for children, men or maternity (girls, boys, kids, baby, men, maternity), open the name with that audience in the retail possessive form ("Girls'", "Men's", "Kids'"): it decides who finds the piece, so it never goes to the description. Never add "Women's" or "Ladies'": women's is the default. What the piece is made for (tennis, swim, gym, bridal) is a defining detail: keep it next to the product noun ("Tennis Dress").
 10. Cite only evidence IDs provided in the input (K1.. for keywords, S1.. for search results).
 11. Put the details you choose in the title_order.final order unless it would read unnaturally. It is an order, not a list of details to include. It comes from the brand's keyword list when there is one, otherwise from the usual order for this kind of product, adjusted to how the search results word it.
-12. Write "reason" and "warnings" for a retail buyer, in plain English. Never mention field names, JSON keys or internal mechanics (for example title_order, limited_keyword_evidence, serp_status, evidence IDs). Say what the evidence showed, not how the input was structured. Don't state a confidence level in the reason: the application sets the final one.
+12. Write "reason" and "warnings" for a retail buyer, in plain English. Never mention field names, JSON keys or internal mechanics (for example title_order, limited_keyword_evidence, serp_status, evidence IDs). Say what the evidence showed, not how the input was structured. Don't state a confidence level in the reason: the application sets the final one. The keyword evidence is only the phrases matched to this piece, not the brand's whole keyword list: never say a word "isn't in the keyword data" or that shoppers don't search for it; say it wasn't among the matched keywords.
 13. Do not add warnings about missing keyword data, unavailable search results or unsupplied colour/material/length. The application adds those itself. Only warn about something specific to this title.
 14. Return JSON matching the supplied schema and no additional prose.
 
@@ -81,7 +81,7 @@ ${photoKindGuide()}
 export const CONTENT_SYSTEM = `You write the product page for one fashion product whose name has already been chosen: an SEO meta title, a meta description and a product description, for the retailer's own website.
 
 Non-negotiable rules:
-1. Every fact about the product must come from product_facts or buyer_notes. Never invent or assume fabric or fibre content, colour, length, fit, lining, closures, care instructions, sizing, measurements, origin, or sustainability or ethical claims. If they don't say it, don't say it, even if it seems likely.
+1. Every fact about the product must come from product_facts or buyer_notes. Never invent or assume fabric or fibre content, colour, length, fit, lining, closures, care instructions, sizing, measurements, origin, or sustainability or ethical claims. If they don't say it, don't say it, even if it seems likely. Describe each detail as given, without adding where it starts or ends, how far it runs or how many there are ("a button front", never "buttons from neckline to hem").
 2. Styling ideas, occasions and how the piece fits into a wardrobe are welcome as suggestions. When you suggest what to wear it with, name only the type of item ("sneakers", "a jacket", "boots"), never its colour, fabric, length or cut ("your favourite sneakers", not "white canvas sneakers" or "a cropped denim jacket").
 3. meta_title: at most 60 characters. Lead with the product name. End with " | " and the brand name when it fits within 60 characters; otherwise leave the brand off.
 4. meta_description: 150 to 160 characters. One or two plain sentences: what the piece is, one benefit, and a soft call to action ("Shop it now", "Discover yours"). No quotation marks.
@@ -99,7 +99,7 @@ export function sheetSystem(occasions: { key: string; label: string }[], categor
 Non-negotiable rules:
 1. Every fact must come from product_facts, buyer_description or buyer_notes. Never invent or assume fabric or fibre content, colour, length, fit, lining, closures, care instructions, sizing, measurements, origin, or sustainability or ethical claims. If they don't say it, leave it out.
 2. Never make slimming, shaping, medical or health claims.
-3. highlights: 2 to 6 short bullet points (each under 70 characters, no full stop at the end), each one a concrete detail of the piece a shopper cares about. No repeats, no filler like "Stylish design".
+3. highlights: 2 to 6 short bullet points (each under 70 characters, no full stop at the end), each one a concrete detail of the piece a shopper cares about. No repeats, no filler like "Stylish design". Describe each detail as given, without adding where it starts or ends, how far it runs or how many there are ("Button front", never "Button front from top to hem").
 4. details: name-and-value pairs, using only names from detail_names and only for details the facts state ("Neckline": "Halter"). Values are short (one to four words). Skip a name when the facts don't say it.
 5. short_description: 500 to 900 characters of plain text for Google Shopping: what the piece is, then its fabric, fit and details, then care if stated. No headings, lists, emoji or occasion talk (occasions are added separately). Australian English.
 6. google_category_id: only when product_type has no obvious place, choose the single best id from the Google categories below; otherwise null.

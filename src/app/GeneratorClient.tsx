@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import ResultView, { type Gen } from "@/components/ResultView";
 import { attributeNotes, cleanAttributes, materialLabel } from "@/lib/category/rules";
+import { alreadyGiven, clashesWithOwnWords, plainUnsure } from "@/lib/ownWords";
 import { COPY } from "@/lib/copy";
 import { PHOTOS, TYPE_TILES, photoForType, tileForType } from "@/lib/photos";
 import PhotoPicker, { type PhotoResult } from "./PhotoPicker";
@@ -33,6 +34,8 @@ export default function GeneratorClient({ productTypes, brands, brandName }: { p
   const [photoNotes, setPhotoNotes] = useState<{ text: string; fix?: { label: string; apply: () => void } }[]>([]);
   const [morePhotos, setMorePhotos] = useState<string[]>([]);
   const [photoInfo, setPhotoInfo] = useState<PhotoResult["photos"]>([]);
+  // Bumped for each new piece, so the photo picker starts empty too.
+  const [piece, setPiece] = useState(0);
   const tile = tileForType(productType);
   const nouns = TYPE_TILES.find((t) => t.key === tile)?.nouns ?? [];
   const shownBrand = brandName ?? brands.find((b) => b.id === brandId)?.name ?? null;
@@ -73,13 +76,19 @@ export default function GeneratorClient({ productTypes, brands, brandName }: { p
     const attrs = cleanAttributes(d.product_type, d.attributes);
     const seen: Record<string, string | null> = { productType: d.product_type, freeText: description, colour: d.colour, material: d.material, pattern: d.pattern, fit: d.fit, length: d.length, feature: d.feature, occasion: d.occasion, audience: d.audience, extra: attributeNotes(attrs) || null };
     const filled: string[] = [];
-    const notes: { text: string; fix?: { label: string; apply: () => void } }[] = example ? [{ text: COPY.photo.example }] : [];
+    const notes: { text: string; fix?: { label: string; apply: () => void } }[] = [
+      ...photoNotes.filter((n) => n.text === COPY.photo.newPiece),
+      ...(example ? [{ text: COPY.photo.example }] : []),
+    ];
     const next = { ...values };
+    // The buyer's own description: a colour or length they wrote there is theirs, so the photo doesn't add another.
+    const ownText = fromPhoto.has("freeText") ? "" : values.freeText ?? "";
     for (const [name, raw] of Object.entries(seen)) {
       const v = raw?.trim();
       if (!v) continue;
       // What an earlier reading filled in isn't the buyer's: a new reading (more photos added) may replace it.
       const typed = fromPhoto.has(name) ? "" : (name === "productType" ? productType : values[name] ?? "").trim();
+      if (!typed && clashesWithOwnWords(name, v, ownText)) continue;
       if (!typed) {
         if (name === "productType") setProductType(v); else next[name] = v;
         filled.push(name);
@@ -91,19 +100,33 @@ export default function GeneratorClient({ productTypes, brands, brandName }: { p
     setValues(next);
     setFromPhoto(new Set(filled));
     notes.push({ text: filled.length ? COPY.photo.filled : COPY.photo.nothingNew });
-    const unsure = [...d.unsure.map((u) => u.trim().toLowerCase()), ...attrs.filter((a) => a.seen === "partly").map((a) => a.name.toLowerCase())].filter((u) => u && !(u === "fabric" && next.material) && !(u === "length" && next.length));
+    const unsure = plainUnsure([...d.unsure, ...attrs.filter((a) => a.seen === "partly").map((a) => a.name)]).filter((u) => !alreadyGiven(u, next, ownText));
     if (unsure.length) notes.push({ text: COPY.photo.unsure([...new Set(unsure)].slice(0, 4)) });
     setPhotoNotes(notes);
   }
 
+  /** The last piece is named: a new photo (or removing it) starts the next piece, so nothing of the last one carries over. */
+  const lastPieceDone = gen?.status === "completed";
+
+  /** Start the next piece with an empty form. The named one stays in History. */
+  function startOver(keepPhotoPicker = false) {
+    if (timer.current) clearTimeout(timer.current);
+    setBusy(false); setGen(null); setError(""); setStage(0);
+    setProductType(""); setValues({}); setFromPhoto(new Set()); setPhotoNotes([]); setMorePhotos([]); setPhotoInfo([]);
+    if (!keepPhotoPicker) { setThumb(null); setPiece((n) => n + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  }
+
   /** Removing the photo also takes back what it filled in, unless the buyer has since edited it. */
   function removePhoto() {
+    if (lastPieceDone) { startOver(); return; }
     setThumb(null);
     clearPhotoFill();
   }
 
   /** Take back what the last photo filled in (what the buyer typed or edited stays), before a new photo's reading. */
   function clearPhotoFill() {
+    // A new photo after a finished name is the next piece: start it clean, keeping the photo being read.
+    if (lastPieceDone) { startOver(true); setPhotoNotes([{ text: COPY.photo.newPiece }]); return; }
     setPhotoNotes([]);
     setPhotoInfo([]);
     if (fromPhoto.has("productType")) setProductType("");
@@ -139,7 +162,7 @@ export default function GeneratorClient({ productTypes, brands, brandName }: { p
         {brands.length === 1 && <input type="hidden" name="brandId" value={brands[0].id} />}
 
         <div className="step-head"><span className="step-no">01</span><h2>Start with a photo</h2><p className="muted">Optional. It fills in what it can see, and you check it.</p></div>
-        <PhotoPicker thumb={thumb} productType={fromPhoto.has("productType") ? "" : productType} onThumb={setThumb} onRead={applyPhoto} onRemove={removePhoto} onMore={setMorePhotos} onNewPhoto={clearPhotoFill} />
+        <PhotoPicker key={piece} thumb={thumb} productType={fromPhoto.has("productType") ? "" : productType} onThumb={setThumb} onRead={applyPhoto} onRemove={removePhoto} onMore={setMorePhotos} onNewPhoto={clearPhotoFill} />
         {photoNotes.length > 0 && (
           <ul className="photo-notes" aria-live="polite">
             {photoNotes.map((n) => <li key={n.text}>{n.text}{n.fix && <button type="button" className="link" onClick={n.fix.apply}>{n.fix.label}</button>}</li>)}
@@ -215,7 +238,7 @@ export default function GeneratorClient({ productTypes, brands, brandName }: { p
           </div>
         )}
         {error && <p className="err" style={{ marginTop: 24 }}>{error}</p>}
-        {gen && <ResultView gen={gen} brandName={shownBrand} canFeedback onRetry={retry} />}
+        {gen && <ResultView gen={gen} brandName={shownBrand} canFeedback onRetry={retry} onNext={() => startOver()} />}
       </div>
     </>
   );

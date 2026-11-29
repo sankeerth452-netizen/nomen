@@ -199,7 +199,9 @@ export async function runPipeline(id: string, injected?: Providers, opts: { back
     else if (bundle.serpStatus === "skipped") cap("medium");
     if (bundle.limitedKeywordEvidence) { cap("low"); warnings.push(COPY.noMatchingSearches); }
     // A mix of shops and articles is the norm for fashion searches: the evidence panel says so; as a warning it was on almost every name.
-    const wantsLength = ["Dresses", "Skirts", "Pants", "Shorts", "Jeans & Denim", "Coats & Jackets"].includes(categoryForType(facts.product_type) ?? "");
+    // Mini, midi or maxi is what shoppers choose a dress or skirt by. Pants, jeans and jackets are full or regular length
+    // unless said otherwise, so asking for their length only nagged ("mini, midi or maxi" on pants, 29 Nov 2026).
+    const wantsLength = ["Dresses", "Skirts"].includes(categoryForType(facts.product_type) ?? "");
     const word = ruleFor(facts.product_type, [...facts.occasion_or_style, ...facts.features].join(" ")).materialWord;
     const materialWord = word === "metal or material" ? COPY.missing.materialJewellery : word === "upper material" ? COPY.missing.materialShoes : word === "material" ? COPY.missing.materialAccessory : COPY.missing.material;
     for (const k of ["colour", "material", "length"] as const) if (!facts[k].length && (k !== "length" || wantsLength)) warnings.push(k === "material" ? materialWord : COPY.missing[k]);

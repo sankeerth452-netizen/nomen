@@ -43,7 +43,7 @@ const PAGE: Record<string, string> = { product: "Product page", category: "Categ
 const KIND: Record<string, string> = { colour: "Colour", material: "Material", length: "Length", pattern: "Pattern", feature: "Detail", detail: "Detail", product: "Product", audience: "For" };
 const SEARCH_TITLE_CHARS = 60; // roughly what Google shows of a page title before cutting it off
 
-export default function ResultView({ gen, brandName, canFeedback, onRetry }: { gen: Gen; brandName?: string | null; canFeedback: boolean; onRetry?: () => void }) {
+export default function ResultView({ gen, brandName, canFeedback, onRetry, onNext }: { gen: Gen; brandName?: string | null; canFeedback: boolean; onRetry?: () => void; onNext?: () => void }) {
   const rec = gen.result?.recommendation;
   const [chosen, setChosen] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -268,6 +268,9 @@ export default function ResultView({ gen, brandName, canFeedback, onRetry }: { g
             {err && <p className="err">{err}</p>}
           </>)}
         </div>
+      )}
+      {onNext && gen.status === "completed" && (
+        <p className="next-piece"><button onClick={onNext}>Name the next piece</button> <span className="muted">Clears the form for a new piece. This one stays in History.</span></p>
       )}
     </article>
   );

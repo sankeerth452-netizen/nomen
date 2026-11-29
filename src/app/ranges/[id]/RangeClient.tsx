@@ -14,6 +14,7 @@ import type { PresentedItem } from "@/lib/batch/ranges";
 import type { FileCheck } from "@/lib/feed/shared";
 import ProductFile from "./ProductFile";
 import Hint from "@/components/Hint";
+import { alreadyGiven, plainUnsure } from "@/lib/ownWords";
 import SheetUpload from "./SheetUpload";
 import type { ProductSheet } from "@/lib/pipeline/sheet";
 
@@ -358,6 +359,8 @@ function Piece({ item, sameAs, rangeId, onUpdate, onRemove, onName, track, audie
   const onScreen = item.details ? { ...item.details, fields: { ...item.details.fields, ...draft } } : { fields: draft, fromPhoto: [], unsure: [] };
   const readyNow = canName(onScreen);
   const missing = missingToName(onScreen);
+  // What the photo couldn't tell, less anything already given on screen (the sheet's fabric, a typed length).
+  const unsure = plainUnsure(onScreen.unsure).filter((u) => !alreadyGiven(u, onScreen.fields, onScreen.fromPhoto.includes("freeText") ? "" : onScreen.fields.freeText ?? ""));
 
   async function save(field: Field) {
     focused.current = false;
@@ -391,7 +394,7 @@ function Piece({ item, sameAs, rangeId, onUpdate, onRemove, onName, track, audie
       </div>
       {canEdit && missing.length > 0 && <p className="piece-hint need">Still needed before it can be named: {missing.join(", ")}.</p>}
       {item.details && item.details.fromPhoto.length > 0 && <p className="piece-hint">Green fields came from the photo. Check them.</p>}
-      {item.details && item.details.unsure.length > 0 && <p className="piece-hint">{COPY.photo.unsure(item.details.unsure)}</p>}
+      {unsure.length > 0 && <p className="piece-hint">{COPY.photo.unsure(unsure)}</p>}
       <button className="link" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? "Fewer details" : "More details"}</button>
       {open && <div className="piece-more">{MORE.map(([name, label, ph]) => <div key={name}>{field(name, label, ph)}</div>)}</div>}
     </div>
