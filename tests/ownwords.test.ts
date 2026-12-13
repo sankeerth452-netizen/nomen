@@ -76,6 +76,15 @@ describe("wording", () => {
     expect(googleMaterial(["wool knit"])).toBe("Wool");
     expect(googleMaterial(["100% cotton crochet"])).toBe("Cotton");
   });
+  it("never sends faux, vegan or PU leather to Google as leather (found 13 Dec in the Shopify file)", () => {
+    expect(googleMaterial(["faux leather"])).toBe("Faux Leather");
+    expect(googleMaterial(["vegan leather"])).toBe("Faux Leather");
+    expect(googleMaterial(["PU leather"])).toBe("Faux Leather");
+    expect(googleMaterial(["faux suede"])).toBe("Faux Suede");
+    expect(googleMaterial(["faux leather", "polyurethane"])).toBe("Faux Leather/Polyurethane");
+    expect(googleMaterial(["leather"])).toBe("Leather");
+    expect(googleMaterial(["faux fur"])).toBe("Faux Fur");
+  });
 });
 
 describe("the buyer's own words are looked up in the keyword list", () => {

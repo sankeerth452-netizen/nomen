@@ -216,7 +216,11 @@ export function googleMaterial(materials: string[]): string | null {
   // Each fibre's share where one is stated ("73% viscose"), so the main fibre comes first even when a blend is named
   // after the smaller one ("linen blend": 73% viscose, 27% linen).
   const share = (f: string) => Math.max(-1, ...[...text.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:recycled\\s+|organic\\s+|traceable\\s+)?${f}\\b`, "g"))].map((m) => +m[1]));
-  let found = FIBRES.filter((f) => new RegExp(`\\b${f}\\b`).test(text)).sort((a, b) => share(b) - share(a) || text.indexOf(a) - text.indexOf(b));
+  // Faux, vegan or PU leather (and suede) isn't leather: telling Google "Leather" would be untrue.
+  const FAUX = /\b(?:faux|vegan|synthetic|imitation|artificial|polyurethane)[\s-]+(leather|suede)\b/g;
+  const fakes = [...new Set([...text.matchAll(FAUX)].map((m) => `faux ${m[1]}`))];
+  const rest = text.replace(FAUX, " ");
+  let found = [...fakes, ...FIBRES.filter((f) => new RegExp(`\\b${f}\\b`).test(rest)).sort((a, b) => share(b) - share(a) || rest.indexOf(a) - rest.indexOf(b))];
   // "Cotton denim", "wool knit": the fibre is the material; the weave or knit only counts when no fibre is named.
   if (found.some((f) => !CONSTRUCTIONS.has(f))) found = found.filter((f) => !CONSTRUCTIONS.has(f));
   // A knit or crochet with no fibre named: Google is left to ask for the fibre rather than told "Knit".

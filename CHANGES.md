@@ -736,7 +736,7 @@ only, only approved ones are in it.
 
 | Piece | What the file does |
 | --- | --- |
-| Already in Shopify (the range started from a Shopify or Matrixify export, or a product file whose links are `/products/...`) | `UPDATE` by its handle: Title (the name), Body HTML (the product page, as paragraphs), SEO title and description (`Metafield: title_tag` / `description_tag`), and the main photo's alt text when the photo is already on Shopify. `UPDATE` never creates a product. Prices, sizes, stock, tags, collections, vendor and type are never in the file for these, so they're never touched |
+| Already in Shopify (the range started from a Shopify or Matrixify export, or a product file whose links are `/products/...`) | `UPDATE` by its handle: Title (the name), Body HTML (the product page, as paragraphs), SEO title and description (`Metafield: title_tag` / `description_tag`), and the main photo's alt text when the photo is already on Shopify. `UPDATE` never creates a product. Prices, sizes, stock, collections, vendor and type are never in the file for these, so they're never touched (tags and Google fields: below) |
 | Not in Shopify yet (photos, line sheets) | `NEW` Draft product: handle from the name (never two the same), name, description, SEO text, the brand as vendor, the Google category's last step as type, and the photo when it has a public link. `NEW` fails rather than overwrites if the handle is taken |
 | A Shopify product sold in several colours | Left out: Nomen names one piece per colour, and one Shopify title can't name every colour |
 
@@ -747,3 +747,19 @@ product taxonomy, not Google's numbers. `src/lib/feed/shopify.ts`, route `/api/r
 `tests/shopify.test.ts`. Checked locally on the free mock: a 4-row Shopify product file (2 single-colour products and one
 tee in two colours) gave 2 `UPDATE` rows by handle and left the tee out; a line-sheet range gave 4 Draft products with
 their photo links. Not yet tried with a real Matrixify import into a Shopify store.
+
+**Tags and Google Shopping fields (13 Dec, same day).** The file now also carries, for every product:
+- **Tags**: the "Ideal for" occasions that went live ("Cocktail, Date night"), with `Tags Command` `MERGE`, so they are
+  only ever added; a product's own tags are never removed, and a row with none changes nothing. Occasions marked "check
+  first" stay out.
+- **Google Shopping fields**, as Shopify's Google & YouTube channel keeps them (`Metafield: mm-google-shopping.<key>
+  [single_line_text_field]`, the names in Matrixify's Products documentation): Google category (full path), age group,
+  gender, colour, material, size system, size type and custom labels 0 to 4, filled exactly as the Google feed fills
+  them (the brand's own file value first, then Nomen's). A field with no value, or a value Matrixify doesn't list for it
+  (gender male/female/unisex; age group newborn to adult; size type regular, petite, plus, big and tall, maternity), says
+  `[IGNORE]`, so Shopify keeps what it has. A column nobody filled isn't in the file.
+
+**Found on the way and fixed:** Google's material turned "faux leather", "vegan leather" and "PU leather" into
+"Leather", and "faux suede" into "Suede" (an untrue claim, in the Google feed too). They're now "Faux Leather" and
+"Faux Suede"; real leather is still "Leather". Pieces named before this keep the material they were given until they're
+named again. 337 tests pass (6 new for tags and Google fields, 1 for faux materials).

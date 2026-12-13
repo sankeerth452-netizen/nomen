@@ -2,8 +2,9 @@
 // sent by Nitin, Dec 2026), with only the columns Nomen fills in. Matrixify changes only the columns a file has, and an
 // empty cell in most columns empties that field in Shopify, so a column is here only when it is safe for every row:
 //   - a product already in Shopify (found by its handle) is UPDATEd: its title, description, SEO title and description,
-//     and its main photo's alt text. UPDATE never creates a product, and prices, sizes, stock, tags and collections are
-//     never in the file, so they are never touched.
+//     its main photo's alt text, its "Ideal for" occasions as tags (added, never removed), and the Google Shopping
+//     fields Shopify's Google channel keeps for it (category, gender, age group, colour, material, sizes, custom
+//     labels). UPDATE never creates a product, and prices, sizes, stock and collections are never in the file.
 //   - a piece not in Shopify yet (named from photos or a line sheet) is added as a NEW Draft product for the team to
 //     finish. NEW fails, rather than overwrites, when the handle is already taken.
 // A Shopify product sold in several colours is one product there but one piece per colour here: one title can't name
@@ -11,7 +12,8 @@
 import ExcelJS from "exceljs";
 import { slugFor } from "../batch/shared";
 import type { ProductSheet } from "../pipeline/sheet";
-import type { FeedRow } from "./shared";
+import { saleLabel } from "./export";
+import { priceBand, type FeedRow } from "./shared";
 
 export type ShopifyPiece = {
   name: string;
@@ -24,11 +26,55 @@ export type ShopifyPiece = {
 };
 export type ShopifyFile = { header: string[]; rows: string[][]; updated: number; created: number; leftOut: { name: string; reason: string }[] };
 
-// Matrixify's column names, in the demo file's order.
-const COLUMNS = ["Handle", "Command", "Title", "Body HTML", "Vendor", "Type", "Status", "Image Src", "Image Command", "Image Alt Text", "Metafield: title_tag [string]", "Metafield: description_tag [string]"] as const;
-type Column = (typeof COLUMNS)[number];
+// Shopify's Google & YouTube channel keeps a product's Google Shopping fields as metafields in this namespace; Matrixify's
+// Products documentation names each column this way (product-level, single line text), in this order.
+const GOOGLE_KEYS = ["google_product_category", "age_group", "gender", "color", "material", "size_system", "size_type", "custom_label_0", "custom_label_1", "custom_label_2", "custom_label_3", "custom_label_4"] as const;
+type GoogleKey = (typeof GOOGLE_KEYS)[number];
+const google = <K extends GoogleKey>(k: K) => `Metafield: mm-google-shopping.${k} [single_line_text_field]` as const;
+type GoogleColumn = ReturnType<typeof google<GoogleKey>>;
+// The only values Matrixify lists for these (anything else is left as it is in Shopify).
+const ALLOWED: Partial<Record<GoogleKey, string[]>> = {
+  age_group: ["newborn", "infant", "toddler", "kids", "adult"], gender: ["male", "female", "unisex"],
+  size_system: ["AU", "BR", "CN", "DE", "EU", "FR", "IT", "JP", "MEX", "UK", "US"], size_type: ["regular", "petite", "plus", "big and tall", "maternity"],
+};
+
+// Matrixify's column names, in the demo file's order, then the Google Shopping ones.
+const COLUMNS = [
+  "Handle", "Command", "Title", "Body HTML", "Vendor", "Type", "Tags", "Tags Command", "Status", "Image Src", "Image Command", "Image Alt Text",
+  "Metafield: title_tag [string]", "Metafield: description_tag [string]", ...GOOGLE_KEYS.map(google),
+] as const;
+type Column = (typeof COLUMNS)[number] | GoogleColumn;
 /** Matrixify keeps a metafield as it is when its cell says this (an empty cell would delete it). */
 export const KEEP = "[IGNORE]";
+
+/**
+ * The Google Shopping fields, the same way the Google feed fills them: the brand's own value from its file first, then
+ * Nomen's. A field with no value, or a value Matrixify doesn't list, keeps what Shopify has.
+ */
+export function googleFields(sheet: ProductSheet | null, a: FeedRow["attrs"]): Record<GoogleColumn, string> {
+  const g = sheet?.google;
+  const v: Record<GoogleKey, string | null | undefined> = {
+    google_product_category: a.google_product_category ?? g?.category?.path,
+    age_group: (a.age_group ?? g?.ageGroup)?.toLowerCase(),
+    gender: (a.gender ?? g?.gender)?.toLowerCase(),
+    color: a.color ?? g?.colour,
+    material: a.material ?? g?.material,
+    size_system: (a.size_system ?? g?.sizeSystem)?.toUpperCase(),
+    size_type: (a.size_type ?? g?.sizeType)?.toLowerCase(),
+    custom_label_0: a.custom_label_0 ?? g?.customLabels[0],
+    custom_label_1: a.custom_label_1 ?? g?.customLabels[1],
+    custom_label_2: a.custom_label_2 ?? priceBand(a.price),
+    custom_label_3: a.custom_label_3,
+    custom_label_4: saleLabel(a),
+  };
+  return Object.fromEntries(GOOGLE_KEYS.map((k) => {
+    const s = (v[k] ?? "").replace(/[\t\r\n]+/g, " ").trim();
+    return [google(k), s && (!ALLOWED[k] || ALLOWED[k]!.includes(s)) ? s : KEEP];
+  })) as Record<GoogleColumn, string>;
+}
+
+/** The "Ideal for" occasions that went live, as Shopify tags ("Cocktail, Date night"). */
+export const occasionTags = (s: ProductSheet | null) => [...new Set((s?.idealFor.live ?? []).map((t) => t.label.replace(/,/g, " ").trim()).filter(Boolean))].join(", ");
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** Plain paragraphs (a blank line between them) as Shopify's HTML. `lines`: every line is its own paragraph. */
@@ -76,7 +122,12 @@ export function shopifyFile(pieces: ShopifyPiece[], o: { brand: string; fromShop
     const a = p.rows?.[0]?.attrs ?? {};
     const own = p.page?.description?.trim() || p.sheet?.shortDescription?.trim() || "";
     const alt = p.sheet?.imageAlt?.trim() || "";
-    const seo = { "Metafield: title_tag [string]": p.page?.metaTitle?.trim() || KEEP, "Metafield: description_tag [string]": p.page?.metaDescription?.trim() || KEEP };
+    // Tags are only ever added (MERGE), so a row with none changes nothing; missing metafields say [IGNORE].
+    const seo = {
+      Tags: occasionTags(p.sheet), "Tags Command": "MERGE",
+      "Metafield: title_tag [string]": p.page?.metaTitle?.trim() || KEEP, "Metafield: description_tag [string]": p.page?.metaDescription?.trim() || KEEP,
+      ...googleFields(p.sheet, a),
+    };
     const existing = handleOf(p);
     if (existing) {
       if ((byHandle.get(existing) ?? 0) > 1) {
@@ -109,6 +160,7 @@ export function shopifyFile(pieces: ShopifyPiece[], o: { brand: string; fromShop
     if (c === "Vendor" || c === "Type") return created > 0 && every(c);
     if (c === "Status") return created > 0;
     if (c === "Image Src" || c === "Image Command" || c === "Image Alt Text") return has("Image Src");
+    if (c === "Tags" || c === "Tags Command") return has("Tags");
     return out.some((r) => r[c] && r[c] !== KEEP);
   });
   return { header: [...header], rows: out.map((r) => header.map((c) => r[c] ?? "")), updated, created, leftOut };
