@@ -3,6 +3,7 @@
 import type { Batch, BatchItem, Generation, Prisma } from "@prisma/client";
 import { applyReviewEdits, EXPORTABLE, STATUS_LABEL, type ResultLike } from "../review/fields";
 import type { FeedPiece } from "../feed/export";
+import type { ShopifyPiece } from "../feed/shopify";
 import { ownerScope } from "../auth/workspace";
 import { seesWholeBrand } from "../review/permissions";
 import { db } from "../db";
@@ -161,6 +162,30 @@ export async function feedPieces(batchId: string, approvalRequired: boolean): Pr
     const feed = i.feed as PieceFeed | null;
     if (!r?.recommendation || !feed || !asDetails(i.details)) return [];
     return [{ name: r.recommendation.recommended_title, rows: feed.rows, sheet: r.sheet?.status === "ready" ? r.sheet : null }];
+  });
+}
+
+/** Every named piece for the Shopify file, with people's changes in review; approved ones only when the brand requires it. */
+export async function shopifyPieces(batchId: string, approvalRequired: boolean): Promise<ShopifyPiece[]> {
+  const items = await db.batchItem.findMany({
+    where: { batchId, status: "named" }, orderBy: [{ position: "asc" }, { id: "asc" }],
+    select: { feed: true, imageUrl: true, generation: { select: { result: true, review: { select: { status: true, edits: true } } } } },
+  });
+  return items.flatMap((i) => {
+    const review = i.generation?.review;
+    if (approvalRequired && !EXPORTABLE.includes(review?.status ?? "")) return [];
+    const raw = i.generation?.result as ResultLike | null;
+    type Result = { recommendation?: { recommended_title: string }; content?: { status: string; meta_title?: string; meta_description?: string; description?: string } | null; sheet?: StoredSheet | null };
+    const r = (raw ? applyReviewEdits(raw, (review?.edits ?? {}) as Record<string, unknown>) : null) as Result | null;
+    if (!r?.recommendation) return [];
+    const c = r.content?.status === "ready" ? r.content : null;
+    return [{
+      name: r.recommendation.recommended_title,
+      page: c ? { metaTitle: c.meta_title ?? null, metaDescription: c.meta_description ?? null, description: c.description ?? null } : null,
+      sheet: r.sheet?.status === "ready" ? r.sheet : null,
+      rows: (i.feed as PieceFeed | null)?.rows ?? null,
+      photoLink: i.imageUrl,
+    }];
   });
 }
 

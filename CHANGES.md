@@ -725,3 +725,25 @@ The three children's pieces name who they're for. The one miss is the same as be
 "nylon" bag is nylon or the listed 100% polyester (a real clash in the source page). Cost US$1.99; median time per name
 26 s (21 s on 13 Nov, with the same writing length, so likely Claude's speed on the day). The scoring files changed for
 the product-data test since this test was last run and were re-approved by the user before this run.
+
+## Download for Shopify: the Matrixify import format (13 Dec 2026)
+
+Nitin asked for Nomen's product export to follow Matrixify's import file (the Shopify app's own demo file, sent 13 Dec),
+using only the columns Nomen fills. Every range now has **Download for Shopify** (beside the names spreadsheet and the
+Google feed, which stay as they were): an Excel file with one sheet called `Products`, which is how Matrixify knows what
+it holds. It is made fresh from the latest names and review changes each time; when the brand exports approved products
+only, only approved ones are in it.
+
+| Piece | What the file does |
+| --- | --- |
+| Already in Shopify (the range started from a Shopify or Matrixify export, or a product file whose links are `/products/...`) | `UPDATE` by its handle: Title (the name), Body HTML (the product page, as paragraphs), SEO title and description (`Metafield: title_tag` / `description_tag`), and the main photo's alt text when the photo is already on Shopify. `UPDATE` never creates a product. Prices, sizes, stock, tags, collections, vendor and type are never in the file for these, so they're never touched |
+| Not in Shopify yet (photos, line sheets) | `NEW` Draft product: handle from the name (never two the same), name, description, SEO text, the brand as vendor, the Google category's last step as type, and the photo when it has a public link. `NEW` fails rather than overwrites if the handle is taken |
+| A Shopify product sold in several colours | Left out: Nomen names one piece per colour, and one Shopify title can't name every colour |
+
+Matrixify empties a field when its column is there and the cell is blank, so the file never has a blank that could wipe
+something: a column is left out unless it's safe for every row, a product with no Nomen description keeps its own,
+and a missing SEO text says `[IGNORE]` (Matrixify keeps the current one). Category isn't in the file: Shopify uses its own
+product taxonomy, not Google's numbers. `src/lib/feed/shopify.ts`, route `/api/ranges/[id]/shopify`, 11 tests in
+`tests/shopify.test.ts`. Checked locally on the free mock: a 4-row Shopify product file (2 single-colour products and one
+tee in two colours) gave 2 `UPDATE` rows by handle and left the tee out; a line-sheet range gave 4 Draft products with
+their photo links. Not yet tried with a real Matrixify import into a Shopify store.

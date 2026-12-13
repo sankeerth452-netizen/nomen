@@ -251,6 +251,7 @@ export default function RangeClient({ id, initialTitle, initialItems, loadedAt =
           {named.length > 0 && <button className="ghost" onClick={copyAll}>{copied ? "Copied" : "Copy all names"}</button>}
           {named.length > 0 && <a className="btn ghost" href={`/api/ranges/${id}/download`}>{source === "file" ? "Download the review sheet" : "Download names"}</a>}
           {source === "file" && named.length > 0 && <a className="btn" href={`/api/ranges/${id}/feed`}>Download for Google</a>}
+          {named.length > 0 && <span className="with-hint"><a className={source === "file" ? "btn ghost" : "btn"} href={`/api/ranges/${id}/shopify`}>Download for Shopify</a><Hint text="A file to import with Matrixify. Products already in your Shopify store get their new name, description and SEO title and description; prices, sizes, stock and tags aren't touched. Pieces that aren't in Shopify yet are added as drafts. A Shopify product sold in several colours is left out, because one title can't name every colour." /></span>}
           {failedCount > 0 && <button className="ghost" onClick={retryFailed} disabled={retrying}>{retrying ? "Starting…" : `Try the ${failedCount} failed again`}</button>}
         </div>
       </div>
